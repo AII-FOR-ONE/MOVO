@@ -3,6 +3,7 @@ import {colors} from './orders.js'
 export function pinName(id){
  if(id.startsWith('GND'))return 'GND'
  if(id.startsWith('IO'))return 'ขา '+id.slice(2)
+ if(id.startsWith('+'))return '+ '+id.slice(1)
  if(id.startsWith('−'))return '− '+id.slice(1)
  return id
 }
@@ -38,17 +39,25 @@ function connector(x,y){
 function part(s,layout){
  const {pins,xB,portrait}=layout
  const {a,b,type,part}=s
- const [x,y]=pins[a],[u,v]=pins[b],mid=(x+u)/2
+ let [x,y]=pins[a], [u,v]=pins[b]
+ const mid=(x+u)/2
  if(type==='wire'){
-  const ground=a.startsWith('GND'),signal=a.startsWith('IO')
+  const source=p=>p.startsWith('GND')||p.startsWith('IO')
+  const src=source(a)?a:b
+  if(source(b)&&!source(a)){[x,y,u,v]=[u,v,x,y]}
+  const ground=src.startsWith('GND')&&y>350&&/^[−+]\d+$/.test(source(a)?b:a)
+  const signal=src.startsWith('IO')&&/^[A-E]\d+$/.test(source(a)?b:a)
   let d='M'+x+' '+y
   if(ground){
    d+=portrait?` C${x} 507 809 411 809 590 S826 ${v} ${u} ${v}`:` C${x+80} 630 ${u} 608 ${u} ${v}`
   }else if(signal){
    const j=Math.floor((u-xB-70)/132)
    d+=portrait?` C${x} 220 ${u+22} 335 ${u+22} 490 Q${u+22} 526 ${u} ${v}`:` C${x+8} ${2+j*5} ${u} ${36+j*6} ${u} ${v}`
-  }else d+=` C${x+14} ${y+24} ${x+15} ${v-10} ${u} ${v}`
-  const color=ground||!signal?'#262933':['#ed4336','#f7a713','#108ae7','#17ac7f','#ac4fef'][Math.floor((u-xB-70)/132)]
+  }else{
+   const dy=Math.min(85,Math.abs(x-u)*.35)
+   d+=` Q${mid+Math.min(45,Math.abs(y-v)*.45)} ${(y+v)/2-dy} ${u} ${v}`
+  }
+  const color=signal?['#ed4336','#f7a713','#108ae7','#17ac7f','#ac4fef'][Math.floor((u-xB-70)/132)%5]:'#262933'
   return `<g transform="translate(4,7)">${stroke(d,'#08121d66',17)}</g>${connector(x,y)}${connector(u,v)}${stroke(d,'#17191ccd',14)}${stroke(d,color,11)}<g transform="translate(-1.75,-2)" opacity=".4">${stroke(d,'white',2.2)}</g>`
  }
  let body=''
@@ -61,9 +70,11 @@ function part(s,layout){
  }else{
   body='<rect x="-24" y="-22" width="48" height="44" rx="5" fill="#9fa1a3" stroke="#3d4046" stroke-width="3"/>'+round(0,0,17,'#801f15')+round(0,-4,16,'#ff4326')+round(0,-4,16,'url(#bulb)')
  }
- return `<g data-part="${a}">${stroke('M'+x+' '+y+' H'+u,'#35393e',8)}${stroke('M'+x+' '+(y-1)+' H'+u,'#d6d8dc',4)}<g transform="translate(${mid},${y})">${body}</g></g>`
+ const angle=Math.atan2(v-y,u-x)*180/Math.PI
+ const polarity=['led','tone'].includes(type)?'<g transform="translate(-20,-18)"><circle r="8" fill="#15222b"/><path stroke="#fff" stroke-width="2.4" d="M-5 0h10M0 -5v10"/></g>':''
+ return `<g data-part="${a}">${stroke('M'+x+' '+y+' L'+u+' '+v,'#35393e',8)}${stroke('M'+x+' '+(y-1)+' L'+u+' '+(v-1),'#d6d8dc',4)}<g transform="translate(${mid},${(y+v)/2}) rotate(${angle})">${body}${polarity}</g></g>`
 }
-export function renderBoard(box,done,target,origin,hints,preview){
+export function renderBoard(box,done,target,origin,hints,preview,highlight=-1){
  const {scale,pins,w,h}=box
  let mark=''
  if(target&&hints){
@@ -74,10 +85,16 @@ export function renderBoard(box,done,target,origin,hints,preview){
   const [x,y]=pins[origin]
   mark+=round(x,y,14,'#12181f')+round(x,y,11,'#27f7c2')
  }
+ if(done[highlight]){
+  for(const endpoint of [done[highlight].a,done[highlight].b]){
+   const [x,y]=pins[endpoint]
+   mark+=`<circle cx="${x}" cy="${y}" r="17" fill="none" stroke="#ff5349" stroke-width="5"/>`
+  }
+ }
  const buttons=preview?'':Object.entries(pins).map(([key,[x,y]])=>{
-  const size=key===target&&hints?54:key.match(/^[A-E−+]\d+$/)?44:2.54*scale
+  const size=key.match(/^[A-E−+]\d+$/)?44:2.54*scale
   return `<button class="pin ${key===target&&hints?'magnet':''}" aria-label="${pinName(key)}" data-act="pin-${key}" style="left:${100*x/w}%;top:${100*y/h}%;width:${100*size/w}%;height:${100*size/h}%"></button>`
  }).join('')
  return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${defs}
- ${done.map(s=>part(s,box)).join('')}${mark}</svg>${buttons}`
+ ${done.map((s,i)=>s?`<g class="${highlight===i?'fault':''}">${part(s,box)}</g>`:'').join('')}${mark}</svg>${buttons}`
 }

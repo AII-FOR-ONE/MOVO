@@ -1,4 +1,4 @@
-"""Rebuild MOVO's fixed-camera game models with Blender 4.3. Run from the repo root."""
+"""Rebuild Circuit Rush's fixed-camera game models with Blender 4.3. Run from the repo root."""
 import bpy, sys, math, os, random
 from math import cos,sin,pi,radians
 from mathutils import Vector, Euler, Quaternion
@@ -351,3 +351,87 @@ if mode=='bread':
  light(-12,68,87,59600,65,(1,.955,.88),(30,26,0))
  light(90,45,64,16000,47,(.76,.88,1),(30,26,0))
  render('bread')
+
+# Macro views for the timing and signal benches. One unit is 1% of the frame width.
+if mode in ('pads','relay','iron'):
+ aim=(50,32,0)
+ light(12,79,95,76000,64,(1,.95,.82),aim)
+ light(105,30,55,53000,28,(.72,.87,1),aim)
+ light(34,-55,38,23000,38,(1,.78,.59),aim)
+ turquoise=mat('Teal paint','037452',.13,.39,0,.25)
+ track=mat('Copper paths','0c9065',.26,.4)
+ graphite=mat('Anodized','314354',.26,.35)
+ amber=mat('Yellow silkscreen','ffc543',0,.5)
+ if mode=='pads':
+  box(turquoise,50,32,-1.7,98,61,3.4,1.6)
+  for x in (6,94):
+   for y in (6,58):
+    cyl(shine,x,y,.18,2.7,.29);cyl(black,x,y,.42,1.8,.29)
+  for j in range(3):
+   for s in [-1,1]:
+    x=21+29*j;y=32+s*12.5
+    for a in [-1,1]:
+     for l in range(3):
+      h=(l+1)*1.3
+      path(track,.36,[(x,y+.05,.04),(x+a*(3+h),y,.04),(x+a*(6+h),y-s*3,.04),(x+a*(6+h),y-s*7,.04)])
+    for a in range(-2,3):smd(x+a*2.16,y+s*8.6,pi/2,cream if a%2==0 else ic,2.6,1.27)
+    cyl(gold,x,y,.24,4.04,.41,b=.16)
+    cyl(rubber,x,y,.56,1.63,.37)
+    cyl(shine,x,y,1.32,.87,2.1,b=.16)
+    ring(ink,x,y,.07,5.32,.12)
+    label('J'+str(j+(1 if s==1 else 4)),x-8.3,y+3,.14,2.43)
+    for a in (-1,1):
+     for t in (0,1,2):
+      cyl(metal,x+11*a,y+s*(3+t*1.5),.09,.53,.14)
+      cyl(black,x+11*a,y+s*(3+t*1.5),.18,.3,.09)
+  for x in [6,94]:
+   for j in range(12):
+    y=15.5+j*3
+    box(black,x,y,.7,3,3,1.3,.24)
+    box(gold,x,y,2,1,1,3,.14)
+  for x in (27.5,72.5):
+   box(ic,x,32,1.2,11,5.6,2.4,.35)
+   for s in (-1,1):
+    for i in range(6):box(shine,x-4.25+i*1.7,32+3.54*s,.6,.86,1.53,1.1)
+   label('CR-106',x,32,2.48,1.7,grey,f=mono)
+  label('CIRCUIT RUSH',50,32,.1,3.18)
+  label('SOLDER   /   06',50,57.6,.1,2.1,amber,f=mono)
+  for x in (21,79):
+   for j in range(7):box(amber,x+1.7*j-5,57.5,.09,1.1,2.6,.15,.04,-.35)
+  for i in range(19):box(gold,23+i*3,4.5,.1,2.41,4.6,.2,.09)
+  camera(aim,(0,0,160),100,(1500,960))
+ if mode=='iron':
+  def shaft(x,l,r,m,b=.1):cyl(m,x,32,0,r,l,(0,pi/2,0),b)
+  bpy.ops.mesh.primitive_cone_add(vertices=40,radius1=.44,radius2=2.33,depth=12,location=(6.25,32,0),rotation=(0,pi/2,0))
+  bpy.context.object.data.materials.append(shine)
+  shaft(14,5,2.4,dark);shaft(27,21,3.2,metal);shaft(39,5,4,dark)
+  for i in range(5):shaft(16+i*1.38,.66,3.3,black)
+  shaft(46,10,5.63,metal);shaft(53,6,8.3,rubber)
+  shaft(58,5,10.52,wireCols[1],.6);shaft(80,39,9,graphite,1)
+  for i in range(10):shaft(62+i*1.74,1,9.34,black)
+  shaft(81,3,9.3,wireCols[1]);shaft(98,3,8.95,rubber)
+  label('CR',90,32,9.3,5.35,ink)
+  camera(aim,(0,0,150),100,(1000,220))
+ if mode=='relay':
+  box(black,50,31,-.6,98,60,8,3.9)
+  box(graphite,50,32,2.4,97.5,59,6.2,3)
+  box(black,50,32,5.22,92,54,.91,.45)
+  box(graphite,50,32,5.57,91,53,.51,.22)
+  for x in (8,92):
+   for y in (9,55):
+    cyl(dark,x,y,6,1.76,.5)
+    cyl(metal,x,y,6.2,1.46,.54)
+    box(black,x,y,6.55,2.3,.38,.12,.02,.7);box(black,x,y,6.55,2.3,.38,.12,.02,-.87)
+  label('SIGNAL',50,35,5.98,3.6,amber,f=mono)
+  label('CR  /  04',50,30,6,2.5,ink,f=mono)
+  for i,(x,y,c) in enumerate([(27,44,'e42d33'),(73,44,'0091de'),(27,20,'ffad0d'),(73,20,'09bc82')]):
+   cap=mat('Button '+str(i),c,.03,.28,.18,.34)
+   cyl(black,x,y,6.9,11.2,2.3,b=.4)
+   cyl(dark,x,y,8.1,10.56,1.4,b=.4)
+   cyl(rubber,x,y,8.7,9.5,.8)
+   cyl(cap,x,y,10.3,8.92,4.52,b=1.76)
+   label(str(i+1),x,y,12.66,9.3,ink)
+  for i in range(7):
+   for y in (13,51):box(rubber,42+i*2.64,y,5.97,1.17,5,.16,.07)
+  camera(aim,(0,0,150),100,(1300,832))
+ render(mode)

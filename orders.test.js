@@ -22,3 +22,25 @@ test('all circuits use free holes, current limiting and a shared return',()=>{
   }
  }
 })
+
+import {layout,renderBoard} from './board.js'
+import {requests} from './customers.js'
+
+test('both projections include every pin used in the customer orders',()=>{
+ assert.equal(new Set(requests).size,orders.length)
+ for (const portrait of [true,false]){
+  const box=layout(portrait)
+  for(let i=0;i<orders.length;i++){
+   const job=order(i,0,[13,11,9,5,2])
+   for (const step of job.steps){
+    for (const key of [step.a,step.b]){
+     const [x,y]=box.pins[key]
+     assert.ok(x>0&&x<box.w&&y>0&&y<box.h)
+    }
+   }
+   const svg=renderBoard(box,job.steps,null,null,true,true)
+   assert.ok(!/NaN|undefined/.test(svg))
+  }
+  for(let k=0;k<13;k++)assert.ok(box.pins['IO'+k][0]>box.pins['IO'+(k+1)][0])
+ }
+})

@@ -1,19 +1,24 @@
 # MOVO · Circuit Rush
 
-A Thai-language Arduino wiring game built with Three.js, SVG and Vite. Select one of four difficulty levels, complete a three-page introduction, then build 15 circuits of increasing complexity.
+A Thai Arduino game for desktop and touch screens. Build 15 projects for customers, starting with a shop light and finishing with a running light installation.
 
 ## Development
 
-Use Node.js 22.12+ or 24. Run `npm ci`, then `npm run dev`. Run `npm test` for lesson checks and `npm run build` to generate `dist/`. Vercel can use its Vite preset.
+Use Node.js 22.12+ or 24. Run `npm ci` and `npm run dev`. Run `npm test` for the lesson and board checks. The Vercel project builds `dist/` with `npm run build`.
 
-## Learning model
+## Interaction
 
-The board is a simplified teaching layout with UNO digital pins 2–13 and GND, one five-hole terminal strip per column, and a continuous negative rail. It is not a full board pinout. The player chooses a tool, then taps two connection points in the instructed order. The game checks the expected steps, not arbitrary equivalent circuits. After submission it previews the intended behavior and generates a matching sketch. No physical board or compiler is required.
+Each run starts with a short tutorial. Customer requests disappear after 3.6 seconds or on the first action. Tap a portrait to see the request again. Pick the indicated tool and tap both endpoints, or tap the first pin to select the suggested tool immediately. Tap the question mark for the active step and the complete order. Submit to preview the output and see the corresponding Arduino sketch.
 
-The robot and boards are procedurally modeled in `models.js`. The WebP files are renders of these models for the fixed touch surface and reduced-motion fallback. Scores and settings are stored locally in the browser.
+The board is a teaching model of the UNO R3 with a DIP ATmega328P. It uses a custom 16-column practice strip with five connected holes per column and continuous supply rails. This is a guided exercise with a scripted preview. It does not solve arbitrary circuits or compile sketches. Scores and preferences stay in the browser.
+
+## Artwork and coordinates
+
+The 3D models are built procedurally in Blender and rendered in advance so touch targets remain fixed. Run `blender -b -P art/render.py -- uno` in the project root, replacing `uno` with `hero`, `bread` or `parts` for the other assets. Tested in Blender 4.3 on Linux with Liberation Sans and DejaVu Sans Mono. The UNO frame is 79 × 60 mm. The board and breadboard anchors in `board.js` use the same coordinates as the models. WebP renders are committed under `public/`. Client portraits are original SVG illustrations.
 
 ## References
 
 - [Arduino UNO R3](https://docs.arduino.cc/hardware/uno-rev3/)
+- [UNO R3 pinout](https://docs.arduino.cc/resources/pinouts/A000066-full-pinout.pdf)
 - [Arduino Blink](https://docs.arduino.cc/built-in-examples/basics/Blink/)
 - [SparkFun breadboard overview](https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard/all)

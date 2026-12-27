@@ -4,19 +4,7 @@ import '@fontsource/kanit/thai-600.css'
 import '@fontsource/exo-2/latin-900-italic.css'
 import '@fontsource/space-grotesk/latin-700.css'
 import './style.css'
-let models
-function stopModel(){models?.stopModel()}
-async function showModel(host,still){
- host.classList.add('backup')
- if(still)return
- try{
-  models??=await import('./models.js')
-  if(!host.isConnected)return
-  models.showModel(host,false)
-  if(host.querySelector('canvas'))host.classList.remove('backup')
- }catch(err){console.warn(err)}
-}
-import {createElement, Play, Settings, Trophy, Volume2, VolumeX, Maximize, Minimize, X, ChevronRight, ArrowLeft, Clock, Infinity as Unlimited, Zap, Check, Pause, Undo2, Lightbulb, Cable, AudioLines, CircleDot, Cpu, Send, RotateCcw, House, MousePointerClick, BookOpen, ListChecks, CircleHelp, Wrench, Plus, Minus} from 'lucide'
+import {createElement, Play, Settings, Trophy, Volume2, VolumeX, Maximize, Minimize, X, ChevronRight, ArrowRight, Clock, Infinity as Unlimited, Check, Pause, Undo2, Send, RotateCcw, House, BookOpen, CircleHelp} from 'lucide'
 
 const app=document.querySelector('main'), modal=document.querySelector('dialog')
 const icon=(symbol,size=22)=>createElement(symbol,{width:size,height:size,'stroke-width':2.3}).outerHTML
@@ -39,141 +27,186 @@ function beep(freq=660,dur=.08){
  }catch{}
 }
 function controls(){return small('sound',sound?Volume2:VolumeX,sound?'ปิดเสียง':'เปิดเสียง')+(document.fullscreenEnabled?small('full',document.fullscreenElement?Minimize:Maximize,'เต็มจอ'):'')}
-document.onfullscreenchange=()=>{const c=document.querySelector('.controls');if(c)c.innerHTML=controls()}
-document.querySelector('#stars').innerHTML=Array.from({length:90},(_,i)=>`<i style="left:${(i*73.444)%100}%;top:${(i*i*11.371)%100}%;opacity:${.2+(i%5)*.14};width:${i%3+1}px"></i>`).join('')
-function home(){
- screen='home';stopModel()
- app.innerHTML=`<div class="landing"><header>${logo}<div class="controls">${controls()}</div></header>
- <section class="hero">
- <div class="intro">
- <div class="eyebrow"><span></span> ARDUINO SIMULATOR</div>
- <h1><span>CIRCUIT</span><br><strong>RUSH</strong><svg viewBox="0 0 95 110" aria-hidden="true"><path fill="currentColor" d="M41 3h49L55 43h33L5 108l28-53H6z"/></svg></h1>
- <p>สวมบทวิศวกร ต่อวงจร Arduino<br>พิชิตทุกออเดอร์ให้ทันเวลา!</p>
- <div class="actions">${btn('play',icon(Play,27)+'เริ่มเล่น','primary play')}${btn('settings',icon(Settings,24)+'ตั้งค่า','secondary')}</div>
- </div>
- <div class="art" aria-hidden="true">
- <div class="orbit"></div><b class="star a"></b><b class="star b"></b><b class="star c"></b><b class="star d"></b>
- <svg class="rays" viewBox="0 0 90 90" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"><path d="M51 48 26 20M71 34 65 8M37 68 7 61"/></svg>
- </div></section>
- <footer><div class="score">${icon(Trophy,20)} สถิติสูงสุด <b>${best.toLocaleString()}</b> คะแนน</div><div class="footmark">MOVO LABS <i></i> V1.0</div></footer></div>`
- showModel(document.querySelector('.art'),still)
-}
-home()
-
+document.onfullscreenchange=()=>{const c=document.querySelector('.controls');if(c&&screen==="home")c.innerHTML=controls()}
 import {modes,names,colors,orders,order,sketch,sequence} from './orders.js'
-import {renderBoard,pinName} from './board.js'
-let level=0,index=0,score=0,job,count=0,tool,origin,remaining,deadline,running=false
-let hints=read('hints',true),tutorial=0,selectedPins,zoom=false,previewID,playing=false
-const symbols={wire:Cable,r:AudioLines,led:Lightbulb,button:CircleDot,tone:AudioLines}
+import {layout,renderBoard,pinName} from './board.js'
+import {customer,requests,thanks} from './customers.js'
+
+const el=s=>document.querySelector(s)
+const narrow=matchMedia('(max-aspect-ratio: 1/1)')
+const current=()=>job.steps[count]
 const tools=Object.keys(names)
+const bolt='<svg viewBox="0 0 95 110" aria-hidden="true"><path fill="currentColor" d="M41 3h49L55 43h33L5 108l28-53H6z"/></svg>'
+let level=0,index=0,score=0,job,count=0,tool,origin,remaining,deadline,running=false
+let hints=read('hints',true),selectedPins,previewID,playing=false,speechID,toastID,runPreview
 const pop=(content,canClose=true)=>{
  modal.innerHTML=(canClose?small('close',X,'ปิด'):'')+content
  modal.setAttribute('aria-label',modal.querySelector('h2')?.innerText||'MOVO')
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
+function home(){
+ screen='home';running=false
+ clearInterval(previewID);clearTimeout(speechID);modal.close()
+ app.innerHTML=`<div class="landing">
+ <header>${logo}<div class="controls">${controls()}</div></header>
+ <img class="hero" src="/hero.webp" alt="โมเดล Arduino UNO R3">
+ <section class="intro">
+ <div class="eyebrow"><i></i> ARDUINO <em>LAB</em> <i></i></div>
+ <h1>CIRCUIT<br><strong>RUSH</strong>${bolt}</h1>
+ <div class="actions">${btn('play',icon(Play,29)+'เริ่มเล่น','primary play')}${btn('settings',icon(Settings,27),'metal','ตั้งค่า')}</div>
+ <div class="score">${icon(Trophy,19)} สถิติสูงสุด <b>${best.toLocaleString()}</b></div>
+ </section><div class="scale"></div>
+ </div>`
+}
 function settings(){
  const toggle=(k,title,value)=>btn(k,title+`<i class="switch ${value?'on':''}"></i>`,'row')
- pop(`<div class="kicker">PREFERENCES</div><h2>ตั้งค่า</h2>
- ${toggle('sound','เสียงเอฟเฟกต์',sound)}${toggle('hint','ไฮไลต์จุดที่ต้องต่อ',hints)}${toggle('motion','ลดการเคลื่อนไหว',still)}
- ${btn('close','เสร็จสิ้น','primary wide')}`)
+ pop(`<h2>ตั้งค่า</h2>
+ ${toggle('sound','เสียง',sound)}${toggle('hint','ชี้จุดต่อสาย',hints)}${toggle('motion','ลดการเคลื่อนไหว',still)}
+ ${btn('close','เสร็จ','primary wide')}`)
 }
 function modesMenu(){
- pop(`<div class="kicker">SELECT MODE</div><h2>เลือกระดับความยาก</h2>
- ${modes.map(([name,seconds,info],i)=>btn('level'+i,`<span class="difficulty level${i}">${Array.from({length:4},(_,j)=>'<i class="'+(j<=i?'lit':'')+'"></i>').join('')}</span><span>${name}<small>${info}</small></span>${icon(ChevronRight)}`,'level')).join('')}
- <p class="note">15 ออเดอร์ต่อรอบ • โหมดจับเวลาจะนับถอยหลังแยกแต่ละงาน เวลาต่อขั้นจะลดลงเรื่อย ๆ</p>`)
+ pop(`<h2>เลือกระดับ</h2>
+ ${modes.map(([name,seconds],i)=>btn('level'+i,`<span class="difficulty level${i}">${[0,1,2,3].map(j=>'<i class="'+(j<=i?'lit':'')+'"></i>').join('')}</span>${name}<small>${seconds?'เริ่ม '+seconds+' วิ / ขั้น':'ไม่จับเวลา'}</small>${icon(ChevronRight,18)}`,'level')).join('')}`)
 }
-function guide(i){
- tutorial=i
- const pages=[
-  ['รับออเดอร์','ดูเป้าหมายและขั้นตอนในใบงาน ตัวเลขบนบอร์ดสีน้ำเงินคือขา Arduino ส่วนบนเบรดบอร์ดให้อ่านตัวอักษรแถวคู่กับเลขคอลัมน์ บอร์ดจำลองนี้แสดงเฉพาะขาที่ใช้ฝึก','<img src="/board.webp" alt="บอร์ดสีน้ำเงินอยู่ด้านบน เบรดบอร์ดอยู่ด้านล่าง">'],
-  ['เลือกเครื่องมือแล้วต่อสาย','เลือกอุปกรณ์ที่ระบุ แล้วแตะจุดเริ่มและจุดปลายตามลำดับ เช่น แตะ GND บนบอร์ดสีน้ำเงิน แล้วแตะช่อง 16 บนรางลบ (−) ใช้ปุ่ม + เพื่อซูมได้',`<div class="sample">${icon(Cable,30)} GND ${icon(ChevronRight)} − 16</div>`],
-  ['ตรวจวงจรแล้วส่งงาน','ถ้าต่อผิด ให้ทำตามคำแนะนำแล้วลองใหม่ กดปุ่มย้อนกลับเพื่อถอดชิ้นล่าสุด เมื่อต่อครบให้กดส่งงานเพื่อดูวงจรทำงานและเปิดโค้ดตัวอย่าง',`<div class="sample">${icon(Send,34)} ส่งงาน</div>`]
- ]
- const [title,desc,art]=pages[i]
- pop(`<div class="kicker">วิธีเล่น • ${i+1} / 3</div><h2>${title}</h2>
- <div class="example">${art}</div><p>${desc}</p>
- <div class="mode-note">${icon(level?Clock:Unlimited,19)} ${modes[level][0]} · ${level?'เริ่มจับเวลาเมื่อเข้าโต๊ะงาน':'ไม่มีเวลาจำกัด'}</div>
- <div class="pair">${btn('prev',icon(ArrowLeft),'','ย้อนกลับ')}${btn('next',i===2?'เริ่มงาน':'ถัดไป'+icon(ChevronRight),'primary')}</div>`,false)
+function guide(){
+ pop(`<h2>วิธีเล่น</h2><div class="how">
+ <span><img src="/wire.webp" alt="">เลือกอุปกรณ์</span>
+ <span><b class="route">GND ${icon(ArrowRight,20)} − 16</b>แตะ 2 จุดตามลำดับ</span>
+ <span>${icon(Send,32)}ต่อครบแล้วส่งงาน</span></div>
+ ${btn('begin',icon(Play)+'เริ่มงาน','primary wide')}`,false)
 }
 function start(retry=false){
- modal.close();stopModel();clearInterval(previewID);screen='game'
+ modal.close();clearInterval(previewID);clearTimeout(speechID);screen='game';running=false
  if(!retry){
   selectedPins=Array.from({length:12},(_,i)=>i+2)
   for(let n=selectedPins.length-1;n>0;n--){
    const r=Math.floor(Math.random()*(n+1))
    ;[selectedPins[r],selectedPins[n]]=[selectedPins[n],selectedPins[r]]
   }
-  selectedPins=selectedPins.slice(0,5).sort((a,b)=>a-b)
+  selectedPins=selectedPins.slice(0,5).sort((a,b)=>b-a)
  }
  job=order(index,level,selectedPins)
- remaining=job.seconds*1000;count=0;tool=origin=null;zoom=false;window.scrollTo(0,0)
+ remaining=job.seconds*1000;count=0;tool=origin=null
  app.innerHTML=`<div class="work">
- <header><div class="ident">${logo}<span>${modes[level][0]}</span></div>
+ <header>${logo}
  <div class="hud"><span>${icon(Trophy,19)} <b id="points">${score}</b></span><span id="clock"></span></div>
  <div class="controls">${small('pause',Pause,'พักเกม')}</div></header>
- <section class="tables">
- <aside class="box kit"><h3>${icon(Wrench,18)} เครื่องมือ</h3><div id="tools"></div></aside>
- <section class="desk"><div class="benchhead"><b>${icon(Cpu,19)} Arduino UNO</b><div>${small('undo',Undo2,'ย้อนกลับ')}${small('zoom',Plus,'ซูมเข้า')}${small('help',CircleHelp,'วิธีเล่น')}</div></div>
- <div class="viewer"><div id="board"></div></div>
- <div role="status" id="msg"></div></section>
- <aside class="box ticket"></aside></section></div>`
- paint();resume()
+ <section class="desk"><div class="orderBar">
+ <div class="number"><b>#${String(index+1).padStart(2,'0')}</b> / 15</div>
+ <div class="clients">${btn('speak',customer(index),'client','ดูออเดอร์อีกครั้ง')}${index+1<orders.length?'<div class="queue">'+customer(index+1)+'</div>':''}</div>
+ <button class="speech" data-act="dismiss" aria-live="polite"></button>
+ </div>
+ <div class="surface"><div id="board"><img src="/uno.webp" class="uno" alt="Arduino UNO R3" draggable="false"><img class="bread" src="/bread.webp" alt="เบรดบอร์ด" draggable="false"><div id="wiring"></div></div><span id="msg" role="status"></span></div>
+ </section>
+ <div class="dock">
+ <div class="task"></div>
+ <section class="case" aria-label="กล่องเครื่องมือ">
+ <div id="tools">${tools.map(k=>btn('tool-'+k,`<img src="/${k}.webp" draggable="false" alt=""><span>${({wire:'สายไฟ',r:'ตัวต้านทาน',led:'LED',button:'ปุ่มกด',tone:'เพียโซ'})[k]}</span>`,'tool',names[k])).join('')}</div>
+ </section></div></div>`
+ paint()
+ el('#clock').innerHTML=level?icon(Clock,19)+time(job.seconds):icon(Unlimited,24)
+ speak(true)
 }
-const el=s=>document.querySelector(s)
-const current=()=>job.steps[count]
+function speak(initial=false){
+ const bubble=el('.speech')
+ clearTimeout(speechID)
+ bubble.textContent=screen==='preview'?thanks[index%3]:requests[index]
+ bubble.classList.add('open')
+ speechID=setTimeout(()=>dismiss(),initial?3600:2800)
+}
+function dismiss(){
+ clearTimeout(speechID)
+ el('.speech')?.classList.remove('open')
+ if(!running&&screen==='game'&&!modal.open&&!document.hidden)resume()
+}
 function showMsg(text,error=false){
- el('#msg').classList.toggle('wrong',error)
- el('#msg').textContent=text
- if(error)beep(155,.22)
+ const note=el('#msg')
+ note.className=error?'show wrong':'show';note.textContent=text
+ clearTimeout(toastID);toastID=setTimeout(()=>note.className='',1350)
+ if(error)beep(160,.2)
 }
-function toolName(s){return names[s.type]+(s.part?' สี'+colors[s.part][0]:s.type==='r'?' 330 Ω':'')}
+function toolName(s){
+ return s.type==='r'?'R 330 Ω':s.type==='led'?'LED '+colors[s.part][0]:s.type==='wire'?'สายไฟ':names[s.type]
+}
+function draw(){
+ const s=current()
+ const box=layout(narrow.matches)
+ const layer=el('#wiring')
+ if(layer.dataset.frame!==String(box.w)){
+  layer.dataset.frame=box.w
+  for(const [selector,x,y,width] of [['.uno',box.x0,box.y0,box.scale*79],['.bread',box.xB,box.yB,800]]){
+   const image=el(selector)
+   image.style.cssText='left:'+x*100/box.w+'%;top:'+y*100/box.h+'%;width:'+width*100/box.w+'%'
+  }
+ }
+ layer.innerHTML=renderBoard(box,job.steps.slice(0,count),s&&(origin?s.b:s.a),origin,hints,screen==='preview')
+}
+function fitBoard(){
+ if((screen==='game'||screen==='preview')&&el('#wiring').dataset.frame!==String(narrow.matches?800:1720)){
+  draw()
+  if(screen==='preview')runPreview(false)
+ }
+}
+narrow.addEventListener('change',fitBoard)
+window.addEventListener('resize',fitBoard)
 function paint(){
- const s=current(),total=job.steps.length,ok=!s
- const target=s&&(origin?s.b:s.a)
- el('#tools').innerHTML=tools.map(k=>btn('tool-'+k,icon(symbols[k],25)+names[k],(k===tool?'selected ':s?.type===k?'wanted ':'')+k)).join('')
- el('#board').innerHTML=renderBoard(job.steps.slice(0,count),target,origin,hints)
- el('[data-act=undo]').disabled=!origin&&!count
- el('.ticket').innerHTML=`<div class="kicker">ออเดอร์ ${String(index+1).padStart(2,'0')} / ${orders.length}</div>
- <h2>${job.title}</h2><p class="goal">${job.goal}</p>
- <div class="progress"><div style="width:${count/total*100}%"></div></div>
- <div class="stepno"><span>${ok?'ครบทุกขั้นแล้ว':'ขั้นตอนที่ '+(count+1)+' / '+total}</span>${btn('list',icon(ListChecks,17)+' ทุกขั้น','link')}</div>
- ${ok?`<div class="step ready">${icon(Check)} วงจรพร้อมทดสอบ</div>`:`
- <div class="step"><b>${toolName(s)}</b>
- <div class="links"><span class="${!origin?'now':''}">${pinName(s.a)}</span>${icon(ChevronRight,17)}<span class="${origin?'now':''}">${pinName(s.b)}</span></div>
- <p>${s.tip}</p></div>`}
- ${btn('submit',icon(Send,20)+' ส่งงาน','wide '+(ok?'primary':''))}`
- const submit=el('[data-act=submit]')
- submit.disabled=!ok
- showMsg(ok?'ต่อครบแล้ว กดส่งงานได้เลย':!tool?'เลือก'+toolName(s)+' จากเครื่องมือ':(origin?'แตะปลายที่ ':'แตะจุดเริ่มที่ ')+pinName(target))
- if(zoom&&target&&hints)focusPin(target)
+ const s=current(),total=job.steps.length
+ draw()
+ for(const k of tools){
+  const item=el('[data-act=tool-'+k+']')
+  item.classList.toggle('wanted',s?.type===k&&!tool)
+  item.classList.toggle('selected',tool===k)
+  item.disabled=!s
+ }
+ el('#msg').className=''
+ el('.task').innerHTML=small('undo',Undo2,'ย้อนกลับ')+(s?`
+ <div class="step" aria-live="polite">
+ <small>${count+1}/${total}</small><b>${toolName(s)}</b>
+ <span class="${!origin?'now':''}">${pinName(s.a)}</span>${icon(ArrowRight,17)}<span class="${origin?'now':''}">${pinName(s.b)}</span>
+ </div>${small('help',CircleHelp,'ดูวิธีต่อ')}`:
+ btn('submit',icon(Send,21)+' ส่งงาน','primary send'))+
+ `<div class="progress"><i style="width:${count*100/total}%"></i></div>`
+ el('[data-act=undo]').disabled=!origin&&!count&&!tool
 }
-function focusPin(id){
- const pin=el('[data-act="pin-'+id+'"]'),view=el('.viewer')
- if(pin&&view)view.scrollTo({left:pin.offsetLeft-view.clientWidth/2,top:pin.offsetTop-view.clientHeight/2,behavior:still?'instant':'smooth'})
+function feedback(id){
+ if(still)return
+ const pin=el('[data-act="pin-'+id+'"]')
+ const burst=document.createElement('i')
+ burst.className='spark'
+ burst.style.left=pin.style.left;burst.style.top=pin.style.top
+ el('#board').append(burst)
+ setTimeout(()=>burst.remove(),440)
 }
 function wire(id){
  const s=current()
- if(!s||!running)return
- if(!tool)return showMsg('เลือก'+toolName(s)+' ก่อน',true)
+ if(!s||screen!=='game'||modal.open)return
+ dismiss()
+ if(!running)return
  const target=origin?s.b:s.a
- if(id!==target)return showMsg('แตะ '+pinName(id)+' แล้ว ลองใหม่ที่ '+pinName(target),true)
- if(!origin){origin=id;beep(520)}
- else{count++;origin=tool=null;beep(870,.16)}
- paint()
+ if(id!==target&&!(target.startsWith('GND')&&id.startsWith('GND')))return showMsg('ลองแตะ '+pinName(target),true)
+ if(!origin){
+  tool=s.type
+  if(target.startsWith('GND'))s.a=id
+  origin=id;beep(480)
+ }else{
+  count++;origin=tool=null;beep(850,.13)
+ }
+ paint();feedback(id)
 }
+function time(sec){return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
 function clock(){
  if(!running||!level)return
  remaining=Math.max(0,deadline-performance.now())
  const sec=Math.ceil(remaining/1000)
  const clock=el('#clock')
- const value=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
+ const value=time(sec)
  if(clock.textContent!==value)clock.innerHTML=icon(Clock,19)+value
  clock.classList.toggle('red',sec<=10)
  if(!remaining){
   running=false;beep(130,.4)
   pop(`<div class="kicker">TIME UP</div><h2>หมดเวลา</h2><p>${job.title} • ต่อได้ ${count} จาก ${job.steps.length} ขั้น</p>
-  ${btn('again',icon(RotateCcw)+' ลองงานเดิมอีกครั้ง','primary wide')}${btn('home','กลับหน้าหลัก','wide')}`,false)
+  ${btn('again',icon(RotateCcw)+' ลองใหม่','primary wide')}${btn('home','กลับหน้าหลัก','wide')}`,false)
  }
 }
 setInterval(clock,150)
@@ -186,7 +219,7 @@ function freeze(){
 function resume(){
  modal.close();running=true
  deadline=performance.now()+remaining
- if(!level)el('#clock').innerHTML=icon(Unlimited)+' ไม่จำกัด'
+ if(!level)el('#clock').innerHTML=icon(Unlimited)
  clock()
 }
 function pause(){
@@ -194,56 +227,50 @@ function pause(){
  pop(`<div class="kicker">PAUSED</div><h2>พักเกม</h2>
  ${btn('resume',icon(Play)+' เล่นต่อ','primary wide')}${btn('settings',icon(Settings)+' ตั้งค่า','wide')}${btn('home',icon(House)+' กลับหน้าหลัก','wide')}`,false)
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)pause()})
-function list(help){
+function help(){
  if(!freeze())return
- pop(`<div class="kicker">${help?'วิธีเล่น':'รายการต่อวงจร'}</div><h2>${job.title}</h2>
- ${help?'<p>เลือกเครื่องมือตามใบงาน แตะรูแรกแล้วแตะรูที่สอง เช่น B7 หมายถึงแถว B ช่อง 7 รู A–E ในคอลัมน์เดียวกันเชื่อมกัน ส่วนรางลบเชื่อมกันในแนวนอน กด + เพื่อขยายแล้วเลื่อนดูบอร์ดได้</p>':''}
- <ol>${job.steps.map((s,i)=>`<li class="${i===count?'active':i<count?'done':''}">${toolName(s)}<small>${pinName(s.a)} → ${pinName(s.b)}</small></li>`).join('')}</ol>
- ${btn('resume','กลับไปต่อวงจร','primary wide')}`)
+ pop(`<h2>${job.title}</h2><p>${job.goal}</p>
+ <div class="lesson"><b>${toolName(current())} · ${pinName(current().a)} → ${pinName(current().b)}</b><p>${current().tip}</p></div>
+ <details><summary>ดูทุกขั้น</summary><ol>${job.steps.map((s,i)=>`<li class="${i===count?'active':i<count?'done':''}">${toolName(s)} · ${pinName(s.a)} → ${pinName(s.b)}</li>`).join('')}</ol></details>
+ ${btn('resume','เล่นต่อ','primary wide')}`)
 }
 function submit(){
  if(current()||!freeze())return
  const gain=job.steps.length*20*(level+1)+Math.ceil(remaining/1000)
- score+=gain
- best=Math.max(best,score);save('best',best)
- screen='preview';zoom=false;el('.viewer').classList.remove('zoom')
+ score+=gain;best=Math.max(best,score);save('best',best)
+ screen='preview'
  el('#points').textContent=score
  const button=job.devices.find(d=>d.kind==='button')
  const last=index===orders.length-1
- el('.kit').classList.add('finished')
- el('.ticket').innerHTML=`<div class="kicker">+ ${gain} คะแนน</div><h2>${last?'ครบทั้ง 15 งานแล้ว!':'ส่งงานสำเร็จ!'}</h2>
- <p class="goal">${job.goal}</p>
- ${button?btn('test','จำลองการกดปุ่มค้าง','wide test'):''}
- ${btn('code',icon(BookOpen,19)+' ดูโค้ด Arduino','wide')}
- ${btn('advance',(last?'สรุปคะแนน':'ออเดอร์ถัดไป')+icon(ChevronRight,19),'wide primary')}`
- el('.benchhead div').innerHTML='<span class="kicker">● SIMULATION</span>'
+ el('.dock').innerHTML=`<div class="results"><div class="reward">${icon(Check)} ส่งสำเร็จ <b>+${gain}</b></div>
+ <div class="choices">${button?btn('test','กดปุ่ม','test'):''}
+ ${btn('code',icon(BookOpen,19)+' โค้ด')}
+ ${btn('advance',(last?'สรุปคะแนน':'งานต่อไป')+icon(ChevronRight,19),'primary')}</div></div>`
  el('.controls').innerHTML=small('sound',sound?Volume2:VolumeX,'เสียง')
- showMsg(button?'กดปุ่มสีแดงบนบอร์ดเพื่อทดสอบ':job.title+' • กำลังทำงาน')
+ el('#clock').innerHTML=icon(Check)
+ el('#clock').className=''
+ draw();speak()
  playing=!button
  const states=sequence(job)
  let tick=0
- function update(){
+ runPreview=(audible=true)=>{
   const state=playing?states[tick++%states.length]:[]
   for(const d of job.devices){
    const node=el('[data-part="'+(d.kind==='led'?'D'+(d.n+1):'C'+d.n)+'"]')
    const active=d.kind==='button'?playing:state.includes(d)
    node.classList.toggle('litpart',active)
    node.style.setProperty('--glow',colors[d.part]?.[1]||'#fe847c')
-   if(d.kind==='tone'&&active&&tick<=6&&!modal.open&&!document.hidden)beep(880,.35)
+   if(d.kind==='tone'&&active&&tick<=6&&audible&&!modal.open&&!document.hidden)beep(880,.32)
    if(d.kind==='button'){
     node.dataset.act='test'
     el('.test').setAttribute('aria-pressed',playing)
-    el('.test').textContent=playing?'ปล่อยปุ่ม':'จำลองการกดปุ่มค้าง'
+    el('.test').textContent=playing?'ปล่อย':'กดปุ่ม'
    }
   }
  }
- el('#board').querySelectorAll('button').forEach(b=>b.remove())
- el('#board').classList.add('preview')
- toggleTest=()=>{playing=!playing;tick=0;showMsg(playing?'กำลังกดปุ่ม • สัญญาณ LOW':'ปล่อยปุ่ม • สัญญาณ HIGH');update()}
- beep(1100,.2)
- update()
- previewID=setInterval(update,500)
+ toggleTest=()=>{playing=!playing;tick=0;runPreview()}
+ beep(1100,.2);runPreview()
+ previewID=setInterval(runPreview,500)
 }
 let toggleTest
 function advance(){
@@ -262,20 +289,22 @@ function close(){
  if(screen==='end')home()
 }
 modal.oncancel=e=>{e.preventDefault();if(el('dialog [data-act=close]'))close();else if(el('dialog [data-act=resume]'))resume()}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&running&&!modal.open){e.preventDefault();pause()}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&screen==='game'&&!modal.open){clearTimeout(speechID);el('.speech').classList.remove('open');pause()}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&screen==='game'&&!modal.open){e.preventDefault();dismiss();pause()}})
 document.addEventListener('click',e=>{
  const node=e.target.closest('[data-act]')
  if(!node)return
  const id=node.dataset.act
  if(running){clock();if(!running)return}
  if(id.startsWith('pin-'))return wire(id.slice(4))
+ if(screen==='game'&&!modal.open&&id!=='speak')dismiss()
  if(id.startsWith('tool-')){
   if(!running||!current())return
-  if(id.slice(5)!==current().type)return showMsg('ขั้นนี้ต้องใช้'+toolName(current()),true)
+  if(id.slice(5)!==current().type)return showMsg('เลือก'+toolName(current()),true)
   tool=current().type;beep(470);paint();return
  }
  if(id!=='sound'&&id!=='test')beep(600,.05)
- if(id.startsWith('level')){level=Number(id.at(-1));index=score=0;guide(0);return}
+ if(id.startsWith('level')){level=Number(id.at(-1));index=score=0;guide();return}
  switch(id){
  case 'settings':settings();break
  case 'close':close();break
@@ -288,26 +317,22 @@ document.addEventListener('click',e=>{
  case 'hint':hints=!hints;save('hints',hints);settings();if(screen==='game')paint();break
  case 'motion':
   still=!still;save('still',still);document.body.classList.toggle('still',still)
-  if(screen==='home')home()
   settings();break
  case 'full':if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{});break
  case 'play':modesMenu();break
- case 'prev':if(tutorial)guide(tutorial-1);else modesMenu();break
- case 'next':if(tutorial<2)guide(tutorial+1);else start();break
- case 'zoom':
-  zoom=!zoom;el('.viewer').classList.toggle('zoom',zoom);node.innerHTML=icon(zoom?Minus:Plus)
-  node.title=zoom?'ซูมออก':'ซูมเข้า';node.setAttribute('aria-label',node.title)
-  if(zoom&&current()&&hints)focusPin(origin?current().b:current().a)
-  break
- case 'undo':if(!origin&&count)count--;tool=origin=null;paint();break
+ case 'begin':start();break
+ case 'speak':if(el('.speech').classList.contains('open'))dismiss();else speak();break
+ case 'dismiss':dismiss();break
+ case 'undo':if(!tool&&!origin&&count)count--;tool=origin=null;paint();break
  case 'pause':pause();break
- case 'help':case 'list':list(id==='help');break
+ case 'help':help();break
  case 'resume':resume();break
  case 'again':start(true);break
- case 'home':running=false;modal.close();clearInterval(previewID);home();break
+ case 'home':home();break
  case 'submit':submit();break
  case 'test':toggleTest();break
- case 'code':pop(`<div class="kicker">ARDUINO UNO</div><h2>${job.title}</h2><p>โค้ดตัวอย่างตามขาที่ใช้ในงานนี้</p><pre><code>${sketch(job)}</code></pre>${btn('close','กลับ','wide')}`);break
+ case 'code':pop(`<h2>${job.title}</h2><pre><code>${sketch(job)}</code></pre>${btn('close','กลับ','wide')}`);break
  case 'advance':advance();break
  }
 })
+home()

@@ -1,62 +1,83 @@
 import {colors} from './orders.js'
-const pins={},labels=[]
-function label(x,y,value,fill='#2d3761',size=22){
- labels.push(`<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="middle">${value}</text>`)
+
+export function pinName(id){
+ if(id.startsWith('GND'))return 'GND'
+ if(id.startsWith('IO'))return 'ขา '+id.slice(2)
+ if(id.startsWith('−'))return '− '+id.slice(1)
+ return id
 }
-for(let i=0;i<13;i++){
- const x=90+i*45
- pins[i===12?'GND':'IO'+(i+2)]=[x,188]
- label(x,154,i===12?'GND':i+2,'white',i===12?19:24)
+
+// Positions in millimetres in the same orthographic frame as art/render.py
+export function layout(portrait){
+ const [w,h,x0,y0,scale,xB,yB]=portrait?[800,868,72,0,656/79,0,498]:[1720,610,0,5,10,910,124]
+ const pins={}
+ function unoPin(name,x,y){
+  pins[name]=[x0+(x+8.5)*scale,y0+(56.5-y)*scale]
+ }
+ for(let i=0;i<14;i++)unoPin('IO'+i,i<8?63.5-i*2.54:41.656-(i-8)*2.54,50.8)
+ unoPin('GND',40.64,2.54)
+ for(const [i,label] of ['SCL','SDA','AREF','GND¹'].entries())unoPin(label,18.796+i*2.54,50.8)
+ for(const [i,label] of ['NC','IOREF','RESET','3.3V','5V','GND²','GND³','Vin'].entries()){
+  if(i!==5)unoPin(label,27.94+2.54*i,2.54)
+ }
+ for(let i=0;i<6;i++)unoPin('Analog '+i,50.8+2.54*i,2.54)
+ for(let i=0;i<16;i++){
+  Array.from('ABCDE−+').forEach((r,j)=>pins[r+(i+1)]=[xB+70+44*i,yB+[56,100,144,188,232,292,336][j]])
+ }
+ return {w,h,pins,portrait,x0,y0,scale,xB,yB}
 }
-for(let i=0;i<16;i++){
- const x=60+i*40
- label(x,299,i+1)
- Array.from('ABCDE−').forEach((row,j)=>{
-  const y=j===5?555:325+j*40
-  pins[row+(i+1)]=[x,y]
-  if(!i)for(const side of [29])label(side,y+7,row,j===5?'#1359be':'#2d3761')
- })
+const round=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
+const stroke=(d,c,w)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`
+const defs=`<defs>
+ <linearGradient id="ceramic" x2="0" y2="1"><stop stop-color="#ba844d"/><stop offset=".32" stop-color="#fff5cf"/><stop offset=".9" stop-color="#b6804c"/><stop offset="1" stop-color="#7d5035"/></linearGradient>
+ <radialGradient id="bulb" cx=".32" cy=".24" r=".78"><stop stop-color="white"/><stop offset=".22" stop-color="white" stop-opacity=".35"/><stop offset=".51" stop-opacity=".02"/><stop offset=".86" stop-opacity=".35"/><stop offset="1" stop-opacity=".6"/></radialGradient>
+ </defs>`
+function connector(x,y){
+ return `<g transform="translate(${x},${y})"><rect x="-9" y="-10" width="18" height="22" rx="2.5" fill="#10121a" stroke="#393c42" stroke-width="1.5"/>${round(0,-1,6,'#151921')}</g>`
 }
-const defs=`<defs><linearGradient id="body" x2="0" y2="1"><stop stop-color="#f6c88a"/><stop offset=".28" stop-color="#fff1c2"/><stop offset="1" stop-color="#b58051"/></linearGradient>
-<radialGradient id="bulb" cx=".33" cy=".25" r=".78"><stop stop-color="#fff" stop-opacity=".93"/><stop offset=".36" stop-color="#fff" stop-opacity=".1"/><stop offset=".6" stop-opacity=".05"/><stop offset="1" stop-opacity=".52"/></radialGradient></defs>`
-const line=(d,c,w)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`
-const circle=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
-function piece({a,b,type,part}){
- const [x,y]=pins[a],[u,v]=pins[b],h=(x+u)/2
+function part(s,layout){
+ const {pins,xB,portrait}=layout
+ const {a,b,type,part}=s
+ const [x,y]=pins[a],[u,v]=pins[b],mid=(x+u)/2
  if(type==='wire'){
-  const ground=a==='GND',signal=a.startsWith('IO')
-  const d=ground?`M${x} ${y} C750 204 714 516 ${u} ${v}`:signal?
-   `M${x} ${y} C${x} 257 ${u+19} 218 ${u+19} 281 Q${u+19} 308 ${u} ${v}`:`M${x} ${y} Q${x+22} 520 ${u} ${v}`
-  const color=ground||!signal?'#31334e':['#ec4f6b','#f49c0f','#843bff','#04ae96','#f0499c'][Math.floor((u-60)/120)]
-  return `<g transform="translate(3,5)">${line(d,'#1207254a',14)}</g>`+line(d,'#1c1a39',15)+line(d,color,11)+`<g opacity=".4" transform="translate(-2,-1)">${line(d,'white',2)}</g>`+circle(x,y,9,'#11122f')+circle(u,v,9,'#11122f')
+  const ground=a.startsWith('GND'),signal=a.startsWith('IO')
+  let d='M'+x+' '+y
+  if(ground){
+   d+=portrait?` C${x} 507 809 411 809 590 S826 ${v} ${u} ${v}`:` C${x+80} 630 ${u} 608 ${u} ${v}`
+  }else if(signal){
+   const j=Math.floor((u-xB-70)/132)
+   d+=portrait?` C${x} 220 ${u+22} 335 ${u+22} 490 Q${u+22} 526 ${u} ${v}`:` C${x+8} ${2+j*5} ${u} ${36+j*6} ${u} ${v}`
+  }else d+=` C${x+14} ${y+24} ${x+15} ${v-10} ${u} ${v}`
+  const color=ground||!signal?'#262933':['#ed4336','#f7a713','#108ae7','#17ac7f','#ac4fef'][Math.floor((u-xB-70)/132)]
+  return `<g transform="translate(4,7)">${stroke(d,'#08121d66',17)}</g>${connector(x,y)}${connector(u,v)}${stroke(d,'#17191ccd',14)}${stroke(d,color,11)}<g transform="translate(-1.75,-2)" opacity=".4">${stroke(d,'white',2.2)}</g>`
  }
  let body=''
  if(type==='r'){
-  body=`<rect x="-17" y="-10" width="34" height="20" rx="6" fill="url(#body)"/>`+['#f86818','#f86818','#703824','#cf9e29'].map((c,i)=>line('M'+(-10+i*6.6)+' -8 v16',c,3.5)).join('')
+  body='<rect x="-18" y="-11" width="36" height="22" rx="8" fill="url(#ceramic)"/>'+['#fa6308','#fa6308','#643516','#d5af37'].map((c,i)=>stroke('M'+(-12+i*7.6)+' -9 v18',c,3.9)).join('')
  }else if(type==='led'){
-  body=circle(0,0,19,'#5f5063')+circle(0,-3,18,colors[part][1])+circle(0,-3,18,'url(#bulb)')
+  body=round(0,0,20,'#454443')+round(0,-2,19,colors[part][1])+round(0,-2,19,'url(#bulb)')+round(-6,-11,3.6,'#fff')
  }else if(type==='tone'){
-  body=circle(0,0,26,'#12152f')+circle(0,-3,23,'#393c53')+circle(0,-3,8,'#080a13')+'<text x="-20" y="-7" fill="white">+</text>'
+  body=round(0,0,28,'#14151a')+round(0,-3,25,'#303238')+round(0,-3,7,'#070810')+'<text x="-22" y="0" fill="white">+</text>'
  }else{
-  body='<rect x="-23" y="-21" width="46" height="42" rx="6" fill="#29253f"/>'+circle(0,0,17,'#9d263b')+circle(0,-4,16,'#ff4352')
+  body='<rect x="-24" y="-22" width="48" height="44" rx="5" fill="#9fa1a3" stroke="#3d4046" stroke-width="3"/>'+round(0,0,17,'#801f15')+round(0,-4,16,'#ff4326')+round(0,-4,16,'url(#bulb)')
  }
- return `<g data-part="${a}">${line('M'+x+' '+y+' H'+u,'#3a3c50',7)}${line('M'+x+' '+(y-1)+' H'+u,'#bec6e0',3)}<g transform="translate(${h},${y})">${body}</g></g>`
+ return `<g data-part="${a}">${stroke('M'+x+' '+y+' H'+u,'#35393e',8)}${stroke('M'+x+' '+(y-1)+' H'+u,'#d6d8dc',4)}<g transform="translate(${mid},${y})">${body}</g></g>`
 }
-export function pinName(id){
- if(id.startsWith('IO'))return 'ขา '+id.slice(2)
- if(id.startsWith('−'))return 'ราง − '+id.slice(1)
- return id
-}
-export function renderBoard(done,target,origin,hint){
+export function renderBoard(box,done,target,origin,hints,preview){
+ const {scale,pins,w,h}=box
  let mark=''
- if(target&&hint){
+ if(target&&hints){
   const [x,y]=pins[target]
-  mark=`<g class="marker" transform="translate(${x},${y})">${circle(0,0,20,'#762def')}${circle(0,0,16,'#c2ff49')}${circle(0,0,7,'#302451')}</g>`
+  mark=`<g class="target" transform="translate(${x},${y})">${round(0,0,27,'#ffc73580')}${round(0,0,20,'#161b22')}${round(0,0,17,'#ffcb35')}${round(0,0,8,'#282018')}</g>`
  }
  if(origin){
   const [x,y]=pins[origin]
-  mark+=circle(x,y,16,'#7433ff')+circle(x,y,9,'#7cfbff')
+  mark+=round(x,y,14,'#12181f')+round(x,y,11,'#27f7c2')
  }
- const touch=Object.entries(pins).map(([key,[x,y]])=>`<button class="pin" aria-label="${pinName(key)}" data-act="pin-${key}" style="left:${x/7.2}%;top:${y/6}%;"></button>`).join('')
- return `<svg viewBox="0 0 720 600" aria-hidden="true">${defs}${labels.join('')}${done.map(piece).join('')}${mark}</svg>${touch}`
+ const buttons=preview?'':Object.entries(pins).map(([key,[x,y]])=>{
+  const size=key===target&&hints?54:key.match(/^[A-E−+]\d+$/)?44:2.54*scale
+  return `<button class="pin ${key===target&&hints?'magnet':''}" aria-label="${pinName(key)}" data-act="pin-${key}" style="left:${100*x/w}%;top:${100*y/h}%;width:${100*size/w}%;height:${100*size/h}%"></button>`
+ }).join('')
+ return `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${defs}
+ ${done.map(s=>part(s,box)).join('')}${mark}</svg>${buttons}`
 }

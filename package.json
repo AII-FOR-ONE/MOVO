@@ -11,8 +11,7 @@
     "@fontsource/exo-2": "^5.2.8",
     "@fontsource/kanit": "5.2.7",
     "@fontsource/space-grotesk": "5.2.10",
-    "lucide": "0.544.0",
-    "three": "0.180.0"
+    "lucide": "0.544.0"
   },
   "devDependencies": {
     "vite": "7.3.1"
